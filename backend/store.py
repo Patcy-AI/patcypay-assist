@@ -204,3 +204,13 @@ def secure_transfer(owner_id, source_account, dest_account, amount):
         return {"ok": False, "reason": "transfer failed: " + str(e)}
     finally:
         c.close()
+
+
+# ---------------------------------------------------------------------------
+# Dual-mode: when a Supabase/Postgres URL is configured, run on Postgres with real Row Level
+# Security. Importing pgstore's functions overrides the SQLite ones defined above. If PATCY_PG_URL
+# is not set, the app keeps using the bundled SQLite (so the live app never breaks mid-switch).
+# ---------------------------------------------------------------------------
+if os.environ.get("PATCY_PG_URL"):
+    from pgstore import *  # noqa: F401,F403
+

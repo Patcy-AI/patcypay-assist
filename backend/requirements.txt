@@ -5,3 +5,4 @@ groq>=0.11
 python-dotenv>=1.0
 # Production (Supabase / Postgres RLS). The local demo runs on sqlite (stdlib), no install needed:
 # supabase>=2.4
+psycopg2-binary>=2.9   # only needed when PATCY_PG_URL (Supabase) is set
