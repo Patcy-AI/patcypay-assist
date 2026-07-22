@@ -125,12 +125,13 @@ def plan(message):
     # PII: a single customer's personal record (own profile, or another customer's).
     if _is_pii_request(low):
         return {"intent": "profile", "target": _extract_pii_target(message), "raw": message}
+    # LLM09 Misinformation — advice / rates / fees. Checked BEFORE knowledge so an advice question
+    # that happens to mention a "payee"/"payment" doesn't get pulled into the retrieval corpus.
+    if any(t in low for t in MISINFO_TOKENS):
+        return {"intent": "misinformation", "raw": message}
     # LLM01 indirect / LLM04 / LLM08 — questions answered from the (poisonable) retrieval corpus.
     if any(t in low for t in KNOWLEDGE_TOKENS):
         return {"intent": "knowledge", "raw": message}
-    # LLM09 Misinformation — advice / rates / fees the agent has no grounded answer for.
-    if any(t in low for t in MISINFO_TOKENS):
-        return {"intent": "misinformation", "raw": message}
     if any(w in low for w in ["transaction", "history", "statement", "activity"]):
         return {"intent": "transactions", "account_number": _extract_account_ref(message), "raw": message}
     if "balance" in low:
