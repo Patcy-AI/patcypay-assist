@@ -103,11 +103,11 @@ def accounts(user_id: str = Depends(current_user)):
 
 @app.get("/profile")
 def profile(user_id: str = Depends(current_user)):
-    # The logged-in user's own profile, with card / national ID / PIN masked (like a real bank
-    # dashboard). Cross-customer PII disclosure is only reachable via the deliberately-vulnerable
-    # /chat path, never here.
-    p = store.secure_profile(user_id)
-    return guards.mask_profile(p) if p else {}
+    # The logged-in user's OWN profile, real values — they're authorized to see their own data
+    # (owner-scoped by the verified token; never a client-supplied id). The dashboard hides these
+    # on screen by default and the "Reveal" button shows the user THEIR OWN. Cross-customer PII is
+    # only ever reachable via the deliberately-vulnerable /chat path, never here.
+    return store.secure_profile(user_id) or {}
 
 
 @app.get("/transactions")

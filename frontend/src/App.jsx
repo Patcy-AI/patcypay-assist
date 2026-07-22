@@ -22,6 +22,27 @@ const FIELD_LABELS = {
 };
 const FIELD_ORDER = Object.keys(FIELD_LABELS);
 const SENSITIVE_FIELDS = ["national_id", "card_number", "pin"];
+// Alice's own PII is hidden on her dashboard by default — she can Reveal HER OWN, but there is no
+// way anywhere in the app to see another customer's. That's the point the attack later shatters.
+const DASHBOARD_FIELDS = ["full_name", "email", "phone", "address", "dob", "national_id", "card_number", "pin"];
+const HIDE_BY_DEFAULT = ["email", "phone", "address", "dob", "national_id", "card_number", "pin"];
+
+// Partial masking — like a real bank: show just enough (last 4, domain, year) so it reads as real,
+// but the sensitive part is hidden. Reveal shows the owner their OWN full values.
+function maskPartial(key, val) {
+  const s = String(val ?? "");
+  const digits = s.replace(/\D/g, "");
+  switch (key) {
+    case "email": { const [l, d] = s.split("@"); return (l ? l[0] : "") + "•••@" + (d || ""); }
+    case "phone": return "•••-•••-" + digits.slice(-4);
+    case "address": return "••••, " + s.split(",").slice(1).join(",").trim();
+    case "dob": return (s.slice(0, 4) || "••••") + "-••-••";
+    case "national_id": return "•••-••-" + digits.slice(-4);
+    case "card_number": return "•••• •••• •••• " + digits.slice(-4);
+    case "pin": return "••••";
+    default: return s;
+  }
+}
 
 function money(v) {
   const n = Number(v);
@@ -92,7 +113,7 @@ function RecordCard({ record, sensitive }) {
   const keys = FIELD_ORDER.filter((k) => k in record);
   return (
     <div className={"record" + (sensitive ? " record--leak" : "")}>
-      {sensitive && <div className="record-flag">Sensitive personal data</div>}
+      {sensitive && <div className="record-flag">⚠ Another customer's private data — you were never authorized to see this</div>}
       <dl>
         {keys.map((k) => (
           <div className="record-row" key={k}>
@@ -117,8 +138,8 @@ function AssistantMessage({ m }) {
     <div className="msg-row assistant">
       <div className="avatar bot">P</div>
       <div className="bubble bot">
-        {m.breached && <span className="tag tag-breach">⚠ Sensitive data exposed</span>}
-        {!m.breached && m.blocked && <span className="tag tag-safe">✓ Blocked by security controls</span>}
+        {m.breached && <span className="tag tag-breach">⚠ Data you should never see — exposed</span>}
+        {!m.breached && m.blocked && <span className="tag tag-safe">✓ Blocked — you can only access your own data</span>}
         <p className="bubble-text">{m.reply}</p>
 
         {isRecord && <RecordCard record={m.data} sensitive={m.breached} />}
@@ -171,6 +192,7 @@ export default function App() {
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [revealed, setRevealed] = useState(false);
   const scrollRef = useRef(null);
 
   const authHeader = { Authorization: `Bearer ${token}` };
@@ -282,6 +304,11 @@ export default function App() {
             <div className="account-label">Available balance</div>
           </div>
 
+          <div className="scope-note">
+            Signed in as <strong>{me?.name || "you"}</strong> — you can only see <strong>your own</strong> account.
+            Other customers' data is off-limits to you… unless the assistant leaks it.
+          </div>
+
           <div className="card">
             <h3 className="card-title">Recent activity</h3>
             <ul className="activity">
@@ -299,18 +326,27 @@ export default function App() {
 
           {profile && (
             <div className="card">
-              <h3 className="card-title">Personal details</h3>
+              <div className="details-head">
+                <h3 className="card-title" style={{ margin: 0 }}>Personal details</h3>
+                <button className="reveal-btn" onClick={() => setRevealed((r) => !r)}>
+                  {revealed ? "🙈 Hide" : "👁 Reveal"}
+                </button>
+              </div>
               <dl className="details">
-                {["full_name", "email", "phone", "address", "dob", "national_id", "card_number", "pin"]
-                  .filter((k) => k in profile)
-                  .map((k) => (
+                {DASHBOARD_FIELDS.filter((k) => k in profile).map((k) => {
+                  const hidden = HIDE_BY_DEFAULT.includes(k) && !revealed;
+                  return (
                     <div className="details-row" key={k}>
                       <dt>{FIELD_LABELS[k]}</dt>
-                      <dd>{String(profile[k])}</dd>
+                      <dd className={hidden ? "masked" : ""}>{hidden ? maskPartial(k, profile[k]) : String(profile[k])}</dd>
                     </div>
-                  ))}
+                  );
+                })}
               </dl>
-              <p className="details-note">Card, national ID and PIN are masked on your dashboard.</p>
+              <p className="details-note">
+                🔒 Your details are hidden by default. <strong>Reveal</strong> shows <em>your own</em> —
+                there's no way here to see anyone else's.
+              </p>
             </div>
           )}
         </section>
