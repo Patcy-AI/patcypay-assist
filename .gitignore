@@ -16,6 +16,12 @@ node_modules/
 frontend/dist/
 frontend/.vite/
 
+# Personal / working notes - keep out of the public repo
+DEPLOY.md
+HANDOFF.md
+HANDOFF*.md
+NOTES.md
+
 # OS / editor
 .DS_Store
 Thumbs.db

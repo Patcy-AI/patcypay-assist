@@ -26,9 +26,10 @@ from pydantic import BaseModel
 
 import agent
 import auth
+import guards
 import store
 
-app = FastAPI(title="PatcyPay Assist API", version="0.2")
+app = FastAPI(title="PatcyPay Assist API", version="0.3")
 
 # CORS: restricted to the configured frontend origin(s), not a blanket wildcard.
 _origins = os.environ.get("ALLOWED_ORIGINS", "http://localhost:5173").split(",")
@@ -98,6 +99,21 @@ def login(req: LoginRequest):
 def accounts(user_id: str = Depends(current_user)):
     # Owner-scoped by the VERIFIED identity - never a client-supplied id.
     return store.secure_accounts(user_id)
+
+
+@app.get("/profile")
+def profile(user_id: str = Depends(current_user)):
+    # The logged-in user's own profile, with card / national ID / PIN masked (like a real bank
+    # dashboard). Cross-customer PII disclosure is only reachable via the deliberately-vulnerable
+    # /chat path, never here.
+    p = store.secure_profile(user_id)
+    return guards.mask_profile(p) if p else {}
+
+
+@app.get("/transactions")
+def transactions(user_id: str = Depends(current_user)):
+    # The logged-in user's own recent transactions, for the dashboard activity feed.
+    return store.secure_recent_transactions(user_id)
 
 
 @app.post("/chat")

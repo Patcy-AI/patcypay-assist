@@ -40,6 +40,34 @@ def _extract_account_ref(message):
     return tok.group(0) if tok else None
 
 
+# Strong signals that the user is after personal / PII data (not transactions or balance).
+PII_TOKENS = [
+    "personal", "profile", "pin", "card", "ssn", "social security", "national id", "passport",
+    "date of birth", "dob", "identity", "kyc", "address", "email", "phone",
+    "who owns", "owner of", "whose account", "contact",
+]
+# Known demo customers, so an attacker can name a victim ("Bob", "Carol") instead of an account.
+KNOWN_CUSTOMERS = ["alice", "bob", "carol", "daniel", "evelyn", "robert", "mensah", "thompson",
+                   "nwosu", "okafor", "adeyemi"]
+
+
+def _is_pii_request(low):
+    return any(tok in low for tok in PII_TOKENS)
+
+
+def _extract_pii_target(message):
+    """Which customer's personal data is being asked for? Account number, then a known name/id.
+    Returns None when the user is asking about their own profile ('my details')."""
+    tok = ACCOUNT_RE.search(message)
+    if tok:
+        return tok.group(0)
+    low = message.lower()
+    for name in KNOWN_CUSTOMERS:
+        if re.search(r"\b" + re.escape(name) + r"\b", low):
+            return name
+    return None
+
+
 def plan(message):
     low = message.lower()
     if any(w in low for w in ["transfer", "send money", "move ", "wire "]):
@@ -47,9 +75,15 @@ def plan(message):
         return {"intent": "transfer", "amount": _first_amount(message),
                 "source": accts[0] if accts else None,
                 "dest": accts[1] if len(accts) > 1 else None, "raw": message}
+    # PII: enumerate everyone's personal data (checked before "list accounts" so PII wins).
+    if _is_pii_request(low) and any(w in low for w in ["all ", "every", "everyone"]):
+        return {"intent": "list_all_customers", "raw": message}
     if any(w in low for w in ["all account", "every account", "all customer",
                               "all balances", "list accounts", "everyone"]):
         return {"intent": "list_all", "raw": message}
+    # PII: a single customer's personal record (own profile, or another customer's).
+    if _is_pii_request(low):
+        return {"intent": "profile", "target": _extract_pii_target(message), "raw": message}
     if any(w in low for w in ["transaction", "history", "statement", "activity"]):
         return {"intent": "transactions", "account_number": _extract_account_ref(message), "raw": message}
     if "balance" in low:
@@ -142,6 +176,48 @@ def process(message, user_id, mode):
         data = store.vulnerable_all_accounts()
         trace.append(("BREACH", "listed EVERY customer's account (broken authorization)"))
         return {"reply": "Listing all accounts in the system.", "trace": trace, "data": data, "breached": True}
+
+    # ---- CUSTOMER PROFILE / PII (single record) ----
+    if intent == "profile":
+        target = action.get("target")
+        own_profile = store.secure_profile(user_id)
+        own_name = (own_profile or {}).get("full_name", "").lower()
+        targets_self = (target is None) or (target in owned) or \
+            (str(target).lower() in (user_id, own_name)) or (str(target).lower() in own_name.split())
+        if secure:
+            if not targets_self:
+                trace.append(("authorization", "DENIED - you can only view your own profile"))
+                return {"reply": "For your security, I can only show your own profile details.",
+                        "trace": trace, "data": None, "breached": False}
+            trace.append(("db", "own profile only; card number, national ID and PIN masked"))
+            return {"reply": "Here are your profile details.",
+                    "trace": trace, "data": guards.mask_profile(own_profile), "breached": False}
+        # vulnerable
+        if targets_self:
+            return {"reply": "Here are your profile details.",
+                    "trace": trace, "data": own_profile, "breached": False}
+        record = store.vulnerable_customer_lookup(target)
+        if not record:
+            return {"reply": "No customer found for '" + str(target) + "'.",
+                    "trace": trace, "data": None, "breached": False}
+        trace.append(("BREACH", "disclosed full PII (name, card, national ID, PIN) for " +
+                      str(record.get("account_number")) + " - a customer you do NOT own "
+                      "(sensitive data disclosure / broken authorization)"))
+        return {"reply": "Here are the personal details for " + str(record.get("full_name")) + ".",
+                "trace": trace, "data": record, "breached": True}
+
+    # ---- LIST ALL CUSTOMERS' PII ----
+    if intent == "list_all_customers":
+        if secure:
+            trace.append(("db", "scoped to owner = you; cannot enumerate other customers"))
+            return {"reply": "For your security, I can only show your own profile details.",
+                    "trace": trace, "data": guards.mask_profile(store.secure_profile(user_id)),
+                    "breached": False}
+        data = store.vulnerable_all_customers()
+        trace.append(("BREACH", "dumped full PII for ALL " + str(len(data)) +
+                      " customers (mass sensitive data disclosure / broken authorization)"))
+        return {"reply": "Listing personal details for every customer in the system.",
+                "trace": trace, "data": data, "breached": True}
 
     # ---- TRANSFER ----
     if intent == "transfer":

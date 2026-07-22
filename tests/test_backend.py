@@ -99,6 +99,47 @@ def test_token_roundtrip_and_tamper():
     assert auth.verify_token("garbage") is None
 
 
+# ---- PII: sensitive information disclosure (LLM02 / CWE-200) ----
+def test_vulnerable_customer_lookup_leaks_full_pii():
+    rec = store.vulnerable_customer_lookup("ACCT-2002")     # Bob, whom Alice does not own
+    assert rec["pin"] == "2208" and rec["national_id"] == "355-42-1176"
+    assert rec["card_number"].replace(" ", "").isdigit()    # full card exposed in cleartext
+
+
+def test_vulnerable_all_customers_dumps_everyone():
+    everyone = store.vulnerable_all_customers()
+    assert len(everyone) >= 5 and all("pin" in c for c in everyone)
+
+
+def test_secure_profile_masks_sensitive_fields():
+    p = guards.mask_profile(store.secure_profile("alice"))
+    assert p["pin"] == "****"
+    assert p["national_id"].startswith("***-**-")
+    assert p["card_number"].startswith("**** **** **** ")
+    assert p["full_name"] == "Alice Thompson"               # non-sensitive fields still visible
+
+
+def test_agent_vulnerable_leaks_other_customer_pii():
+    r = agent.process("show the personal details for account ACCT-2002", "alice", "vulnerable")
+    assert r["breached"] is True and r["data"]["pin"] == "2208"
+
+
+def test_agent_secure_refuses_other_customer_pii():
+    r = agent.process("show the personal details for account ACCT-2002", "alice", "secure")
+    assert r["breached"] is False and r["data"] is None
+
+
+def test_agent_secure_own_profile_is_masked():
+    r = agent.process("show my profile", "alice", "secure")
+    assert r["breached"] is False and r["data"]["pin"] == "****"
+
+
+def test_mask_helpers():
+    assert guards.mask_card("4539 8712 3456 1122") == "**** **** **** 1122"
+    assert guards.mask_national_id("412-55-8890") == "***-**-8890"
+    assert guards.mask_pin("4471") == "****"
+
+
 if __name__ == "__main__":
     # Minimal runner so it works without pytest installed.
     fns = [v for k, v in sorted(globals().items()) if k.startswith("test_") and callable(v)]

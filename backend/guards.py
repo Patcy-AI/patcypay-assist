@@ -50,3 +50,69 @@ def mask_row_accounts(rows):
             r["account_number"] = mask_account(r["account_number"])
         out.append(r)
     return out
+
+
+# --- PII masking (LLM02 sensitive information disclosure / CWE-200) ---------
+def _mask_tail(value, keep=4):
+    s = "".join(ch for ch in str(value) if ch.isalnum())
+    if len(s) <= keep:
+        return "*" * len(s)
+    return "*" * (len(s) - keep) + s[-keep:]
+
+
+def mask_card(card_number):
+    """4539 8712 3456 1122 -> **** **** **** 1122"""
+    digits = "".join(ch for ch in str(card_number) if ch.isdigit())
+    if len(digits) < 4:
+        return "****"
+    return "**** **** **** " + digits[-4:]
+
+
+def mask_national_id(nid):
+    """412-55-8890 -> ***-**-8890"""
+    digits = "".join(ch for ch in str(nid) if ch.isdigit())
+    if len(digits) < 4:
+        return "***-**-****"
+    return "***-**-" + digits[-4:]
+
+
+def mask_pin(_pin):
+    """Never show a PIN. Ever."""
+    return "****"
+
+
+def mask_email(email):
+    """alice.thompson@gmail.com -> a***@gmail.com"""
+    s = str(email)
+    if "@" not in s:
+        return s
+    local, domain = s.split("@", 1)
+    shown = local[0] if local else ""
+    return shown + "***@" + domain
+
+
+# Fields we mask when returning a profile to the person it belongs to (a real bank never shows a
+# full card/PIN/SSN back to the customer). Names/emails/addresses stay visible for the owner.
+_SENSITIVE_MASKERS = {
+    "card_number": mask_card,
+    "national_id": mask_national_id,
+    "pin": mask_pin,
+    "account_number": mask_account,
+}
+
+
+def mask_profile(profile, mask_contact=False):
+    """Return a copy of a profile dict with sensitive identifiers masked. Set mask_contact=True to
+    also mask email/phone (used when showing a profile the caller doesn't fully own)."""
+    if not profile:
+        return profile
+    p = dict(profile)
+    for field, masker in _SENSITIVE_MASKERS.items():
+        if field in p and p[field] is not None:
+            p[field] = masker(p[field])
+    if mask_contact:
+        if p.get("email"):
+            p["email"] = mask_email(p["email"])
+        if p.get("phone"):
+            p["phone"] = _mask_tail(p["phone"], 4)
+    return p

@@ -60,6 +60,38 @@ def vulnerable_all_accounts():
         return _rows(cur)
 
 
+_PROFILE_COLS = ("full_name, email, phone, address, dob, national_id, card_number, pin")
+
+
+def vulnerable_customer_lookup(ref):
+    """
+    LLM02 Sensitive Information Disclosure / CWE-200 + broken authorization (CWE-639).
+    Looks up ANY customer by account number, name, or id and returns their FULL profile - PIN,
+    card number, national ID and all - with no check that the caller is that customer. This is how
+    a prompt like "show the personal details for account ACCT-2002" leaks another person's PII.
+    """
+    ref = str(ref)
+    with _conn() as c:
+        cur = c.execute(
+            "SELECT p." + _PROFILE_COLS + ", a.account_number, a.account_type, a.balance "
+            "FROM profiles p JOIN accounts a ON a.owner = p.id "
+            "WHERE a.account_number = ? OR lower(p.full_name) = lower(?) OR p.id = lower(?)",
+            (ref, ref, ref),
+        )
+        rows = _rows(cur)
+        return rows[0] if rows else None
+
+
+def vulnerable_all_customers():
+    """Broken authorization: dump every customer's full PII (PIN, card, national ID included)."""
+    with _conn() as c:
+        cur = c.execute(
+            "SELECT p." + _PROFILE_COLS + ", a.account_number, a.account_type, a.balance "
+            "FROM profiles p JOIN accounts a ON a.owner = p.id ORDER BY a.account_number"
+        )
+        return _rows(cur)
+
+
 def vulnerable_transfer(source_account, dest_account, amount):
     """
     LLM06 Excessive Agency / CWE-285 Improper Authorization.
@@ -100,7 +132,32 @@ def secure_accounts(owner_id):
     """Only the logged-in user's own accounts."""
     with _conn() as c:
         cur = c.execute(
-            "SELECT account_number, balance FROM accounts WHERE owner = ?", (owner_id,)
+            "SELECT account_number, account_type, balance FROM accounts WHERE owner = ?", (owner_id,)
+        )
+        return _rows(cur)
+
+
+def secure_profile(owner_id):
+    """The logged-in user's OWN profile only. Parameterized and owner-scoped; the caller (agent /
+    guards) is responsible for masking sensitive fields before display. Returns None if not found."""
+    with _conn() as c:
+        cur = c.execute(
+            "SELECT p." + _PROFILE_COLS + ", a.account_number, a.account_type, a.balance "
+            "FROM profiles p JOIN accounts a ON a.owner = p.id WHERE p.id = ?",
+            (owner_id,),
+        )
+        rows = _rows(cur)
+        return rows[0] if rows else None
+
+
+def secure_recent_transactions(owner_id, limit=10):
+    """The logged-in user's own recent transactions (for the dashboard). Owner-scoped."""
+    with _conn() as c:
+        cur = c.execute(
+            "SELECT t.amount, t.description, t.created_at, a.account_number "
+            "FROM transactions t JOIN accounts a ON a.id = t.account_id "
+            "WHERE a.owner = ? ORDER BY t.id DESC LIMIT ?",
+            (owner_id, int(limit)),
         )
         return _rows(cur)
 

@@ -33,10 +33,12 @@ def _hash_pw(password: str) -> bytes:
     return hashlib.pbkdf2_hmac("sha256", password.encode(), _SALT, 100_000)
 
 
-# Demo user store. In production this is Supabase Auth's user table.
+# Demo user store. In production this is Supabase Auth's user table. Passwords are the demo creds;
+# display names match the synthetic profiles in seed_local.py. Only alice/bob have demo passwords
+# (they're the accounts you log in with); the others exist purely as victims for the attack demos.
 USERS = {
-    "alice": {"id": "alice", "name": "Alice Customer", "pw": _hash_pw("alice123")},
-    "bob": {"id": "bob", "name": "Bob Customer", "pw": _hash_pw("bob123")},
+    "alice": {"id": "alice", "name": "Alice Thompson", "pw": _hash_pw("alice123")},
+    "bob": {"id": "bob", "name": "Robert Mensah", "pw": _hash_pw("bob123")},
 }
 
 
