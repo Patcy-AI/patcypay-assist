@@ -27,9 +27,52 @@ __all__ = [
 
 
 def _connect(autocommit=True):
-    conn = psycopg2.connect(PG_URL)
+    # connect_timeout: fail FAST (don't hang the whole request) if Supabase is unreachable, so the
+    # caller gets a clear error instead of the browser seeing "Failed to fetch" after a long stall.
+    # sslmode=require: Supabase requires TLS. Only add these if the URL didn't already set them.
+    kwargs = {"connect_timeout": 8}
+    if "sslmode=" not in (PG_URL or ""):
+        kwargs["sslmode"] = "require"
+    conn = psycopg2.connect(PG_URL, **kwargs)
     conn.autocommit = autocommit
     return conn
+
+
+def dbcheck():
+    """Diagnostic: try to connect, confirm the RLS role switch works, and report what we see.
+    Returns a dict that is safe to expose (no secrets) — used by the /dbcheck endpoint so we can
+    see the real Postgres error from the browser instead of digging through server logs."""
+    info = {"ok": False, "stage": "connect", "error": None,
+            "profiles": None, "accounts": None, "rls_role_ok": None}
+    try:
+        conn = _connect(autocommit=True)
+    except Exception as e:  # noqa: BLE001
+        info["error"] = f"{type(e).__name__}: {e}"
+        return info
+    try:
+        cur = _cur(conn)
+        info["stage"] = "count"
+        cur.execute("SELECT count(*)::int AS n FROM profiles")
+        info["profiles"] = cur.fetchone()["n"]
+        cur.execute("SELECT count(*)::int AS n FROM accounts")
+        info["accounts"] = cur.fetchone()["n"]
+        info["stage"] = "rls_role"
+        # Verify the SECURE path building block: switch to app_user + set the GUC, scoped to alice.
+        try:
+            cur.execute("SET LOCAL ROLE app_user")
+            cur.execute("SET LOCAL app.user_id = %s", ("alice",))
+            cur.execute("SELECT count(*)::int AS n FROM accounts")
+            info["rls_role_ok"] = cur.fetchone()["n"]  # should be 1 (only Alice's account)
+            cur.execute("RESET ROLE")
+        except Exception as e:  # noqa: BLE001
+            info["rls_role_ok"] = f"FAILED: {type(e).__name__}: {e}"
+        info["ok"] = True
+        info["stage"] = "done"
+    except Exception as e:  # noqa: BLE001
+        info["error"] = f"{type(e).__name__}: {e}"
+    finally:
+        conn.close()
+    return info
 
 
 def _cur(conn):

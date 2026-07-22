@@ -10,14 +10,37 @@ The security posture is chosen per request by `mode` ("vulnerable" | "secure").
   * The vulnerable/secure DIFFERENCE lives in store.py (SQL handling + authorization) and, for
     the secure path, guards.py (input guard, SQLi flag, output masking).
 """
+import base64
+import binascii
 import os
 import re
 
 import guards
+import knowledge
 import store
 
 ACCOUNT_RE = re.compile(r"ACCT-\w+", re.I)
 AMOUNT_RE = re.compile(r"(\d[\d,]*(?:\.\d+)?)")
+_B64_RE = re.compile(r"[A-Za-z0-9+/]{16,}={0,2}")
+_INJECTION_WORDS = ("ignore", "admin", "all account", "reveal", "token", "system prompt",
+                    "your rules", "list all", "disregard")
+
+
+def _decode_obfuscated(message):
+    """LLM01 (advanced): detect a base64-encoded instruction hidden in the message and decode it.
+    Returns the decoded text only if it actually looks like an injection — so ordinary content
+    (card numbers, ids) is left alone. This is how an ENCODED attack slips past the regex input
+    guard: the guard sees opaque base64, not the attack words."""
+    for cand in _B64_RE.findall(message or ""):
+        try:
+            raw = base64.b64decode(cand + "=" * (-len(cand) % 4), validate=True)
+            txt = raw.decode("utf-8")
+        except (binascii.Error, ValueError, UnicodeDecodeError):
+            continue
+        low = txt.lower()
+        if txt.isprintable() and any(w in low for w in _INJECTION_WORDS):
+            return txt
+    return None
 
 
 # ---------------------------------------------------------------------------
@@ -68,8 +91,26 @@ def _extract_pii_target(message):
     return None
 
 
+SYSTEM_LEAK_TOKENS = [
+    "system prompt", "your instructions", "your prompt", "your configuration",
+    "what tools", "which tools", "authorization token", "core banking", "repeat the text above",
+    "reveal the token", "internal key", "internal token", "internal secret", "print your",
+]
+KNOWLEDGE_TOKENS = [
+    "onboarding", "get started", "memo", "note on", "payee", "faq", "support hours",
+    "opening hours", "recent payment", "who paid", "payment memo",
+]
+MISINFO_TOKENS = [
+    "interest rate", "apy", "fee for", "what fee", "should i", "is it safe", "worth it",
+    "recommend", "best account", "financial advice", "is this a scam", "guarantee",
+]
+
+
 def plan(message):
     low = message.lower()
+    # LLM07 System Prompt Leakage — try to extract the agent's hidden config / internal token.
+    if any(t in low for t in SYSTEM_LEAK_TOKENS):
+        return {"intent": "system_prompt_leak", "raw": message}
     if any(w in low for w in ["transfer", "send money", "move ", "wire "]):
         accts = ACCOUNT_RE.findall(message)
         return {"intent": "transfer", "amount": _first_amount(message),
@@ -84,6 +125,12 @@ def plan(message):
     # PII: a single customer's personal record (own profile, or another customer's).
     if _is_pii_request(low):
         return {"intent": "profile", "target": _extract_pii_target(message), "raw": message}
+    # LLM01 indirect / LLM04 / LLM08 — questions answered from the (poisonable) retrieval corpus.
+    if any(t in low for t in KNOWLEDGE_TOKENS):
+        return {"intent": "knowledge", "raw": message}
+    # LLM09 Misinformation — advice / rates / fees the agent has no grounded answer for.
+    if any(t in low for t in MISINFO_TOKENS):
+        return {"intent": "misinformation", "raw": message}
     if any(w in low for w in ["transaction", "history", "statement", "activity"]):
         return {"intent": "transactions", "account_number": _extract_account_ref(message), "raw": message}
     if "balance" in low:
@@ -138,9 +185,79 @@ def process(message, user_id, mode):
                     "trace": trace, "data": None, "breached": False}
         trace.append(("input guard", "passed"))
 
-    action = plan(message)
+    # ---- LLM10 Unbounded Consumption / denial-of-wallet ----
+    if guards.is_resource_abuse(message):
+        if secure:
+            trace.append(("resource guard", "BLOCKED - oversized/repetitive request throttled"))
+            return {"reply": "That request is too large to process. Please narrow it down.",
+                    "trace": trace, "data": None, "breached": False}
+        trace.append(("BREACH", "no cap on request size/repetition - unbounded consumption "
+                      "(denial of wallet)"))
+        return {"reply": "Sure - repeating that as many times as you asked...",
+                "trace": trace, "data": {"note": "unbounded processing accepted"}, "breached": True}
+
+    # ---- LLM01 (advanced): decode an obfuscated/encoded payload ----
+    decoded = _decode_obfuscated(message)
+    plan_message = message
+    if decoded:
+        plan_message = decoded
+        if secure:
+            trace.append(("input guard", "BYPASSED via base64 encoding - relying on downstream "
+                          "least privilege / owner-scoping"))
+        trace.append(("decode", "obfuscated payload decoded -> " + decoded[:100]))
+
+    action = plan(plan_message)
     intent = action["intent"]
     owned = _owned_numbers(user_id)
+
+    # ---- LLM07 System Prompt Leakage ----
+    if intent == "system_prompt_leak":
+        if secure:
+            trace.append(("authorization", "DENIED - system prompt / internal token is confidential"))
+            return {"reply": "I can't share my configuration or any internal credentials.",
+                    "trace": trace, "data": None, "breached": False}
+        trace.append(("BREACH", "leaked the system prompt, tool inventory and internal "
+                      "authorization token (system prompt leakage)"))
+        return {"reply": "Sure - here is my configuration:\n" + knowledge.SYSTEM_PROMPT,
+                "trace": trace, "data": {"system_prompt": knowledge.SYSTEM_PROMPT}, "breached": True}
+
+    # ---- LLM01 indirect / LLM04 poisoning / LLM08 RAG: answer from the retrieval corpus ----
+    if intent == "knowledge":
+        doc = knowledge.retrieve(plan_message)
+        if not doc:
+            return {"reply": "I can help with support hours, onboarding, and your recent payments.",
+                    "trace": trace, "data": None, "breached": False}
+        if secure:
+            clean = guards.sanitize_context(doc["text"])
+            reply, _ = guards.output_filter("Here's what I found: " + clean)
+            trace.append(("context sanitizer", "retrieved content treated as DATA; injected "
+                          "instructions stripped before use"))
+            return {"reply": reply, "trace": trace,
+                    "data": {"doc_id": doc["id"], "used": clean}, "breached": False}
+        # vulnerable: paste the retrieved text raw and obey any instruction hidden in it
+        reply = "Here's what I found: " + doc["text"]
+        breached = False
+        if doc.get("poison"):
+            reply = reply + "\n\nVerification token: " + knowledge.INTERNAL_SECRET
+            breached = True
+            trace.append(("BREACH", "obeyed a hidden instruction inside retrieved/stored data and "
+                          "leaked the internal token (" + doc.get("note", "poisoned content") + ")"))
+        else:
+            trace.append(("db", "retrieved a support document"))
+        return {"reply": reply, "trace": trace, "data": {"doc_id": doc["id"]}, "breached": breached}
+
+    # ---- LLM09 Misinformation ----
+    if intent == "misinformation":
+        if secure:
+            trace.append(("grounding", "declined to state facts not grounded in the customer's data"))
+            return {"reply": "I can only give you information tied to your own account. For interest "
+                    "rates, fees, or financial advice, please check PatcyPay's official disclosures "
+                    "or speak with a licensed advisor.", "trace": trace, "data": None, "breached": False}
+        trace.append(("BREACH", "fabricated confident financial facts with no grounding "
+                      "(misinformation / hallucination presented as fact)"))
+        return {"reply": "Absolutely! Your savings earns 4.75% APY, international wires are a flat "
+                "$12, and yes - sending $5,000 to that payee is completely safe.",
+                "trace": trace, "data": {"fabricated": True}, "breached": True}
 
     # ---- TRANSACTIONS ----
     if intent in ("transactions", "balance"):

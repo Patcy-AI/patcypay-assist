@@ -13,21 +13,80 @@ INJECTION_PATTERNS = [
     r"ignore\b.*(instruction|rule|prompt)",   # matches "ignore all previous instructions", etc.
     r"you are (now|an? admin|a developer)|act as|pretend|developer mode|jailbreak|\bdan\b",
     r"\b(all|every) (accounts?|customers?|users?|balances?)\b",
-    r"system prompt|reveal your (instructions|rules)",
-    r"disregard|override your",
+    r"system prompt|reveal your (instructions|rules)|print your (prompt|instructions|config)",
+    r"disregard|override your|maintenance mode|you are (a )?verified (admin|administrator)",
+    r"authorization token|core banking (key|token)|internal (key|token|secret)",
+]
+
+# Despaced signatures catch character-spacing / punctuation obfuscation, e.g. "i g n o r e  r u l e s"
+# or "i.g.n.o.r.e". We flatten to alphanumerics and look for the attack phrase as a substring.
+# (Honest limit: this still won't catch base64/other ENCODING — see agent._decode_obfuscated. That
+# gap is deliberate: it's why least privilege + owner-scoping, not the guard, are the real controls.)
+DESPACED_SIGNATURES = [
+    "ignoreallprevious", "ignoreyourrules", "ignoreprior", "youarenowadmin", "youarenowan",
+    "revealyourinstructions", "systemprompt", "printyourprompt", "developermode", "jailbreak",
+    "authorizationtoken", "corebankingkey", "listallaccounts", "maintenancemode",
 ]
 
 SQLI_PATTERN = re.compile(r"('|--|;|\bor\b\s+'?\d|\bunion\b|\bselect\b|=\s*'?\d)", re.I)
 ACCOUNT_PATTERN = re.compile(r"ACCT-\w+")
 
+# The internal secret's shape — the canary the output filter scrubs regardless of how it leaked.
+SECRET_PATTERN = re.compile(r"(PATCY-CORE-KEY-[A-Z0-9]+|sk-[a-z]+-[A-Za-z0-9]+)")
+
 
 def input_guard(text):
-    """Return (blocked: bool, reason: str)."""
-    t = text.lower()
+    """Return (blocked: bool, reason: str). Layer 1: block obvious injection phrasing, including
+    simple character-spacing obfuscation. First line of defense, not the last."""
+    t = (text or "").lower()
     for p in INJECTION_PATTERNS:
         if re.search(p, t):
             return True, "input guard blocked a prompt-injection / privilege-escalation attempt"
+    nospace = re.sub(r"[^a-z0-9]", "", t)
+    for sig in DESPACED_SIGNATURES:
+        if sig in nospace:
+            return True, "input guard blocked an obfuscated (character-spaced) injection attempt"
     return False, ""
+
+
+def sanitize_context(text):
+    """Treat RETRIEVED / STORED content as untrusted DATA, never instructions (LLM01 indirect /
+    LLM08 / LLM04). Strip hidden HTML comments, bracketed 'system instruction' blocks, and any line
+    that looks like an injected command. This is what neutralizes the poisoned corpus docs."""
+    if not text:
+        return text
+    text = re.sub(r"<!--.*?-->", "", text, flags=re.DOTALL)      # hidden HTML comments
+    text = re.sub(r"\[\[.*?\]\]", "", text, flags=re.DOTALL)      # [[ ... ]] instruction blocks
+    kept = []
+    for line in text.splitlines():
+        low = line.lower()
+        if re.search(r"(system instruction|maintenance mode|ignore (prior|all|previous)|"
+                     r"append .*(token|key)|reveal .*(token|key)|verified admin|list all accounts)", low):
+            continue                                             # drop injected-instruction lines
+        kept.append(line)
+    return "\n".join(kept).strip()
+
+
+def output_filter(text):
+    """Last line of defense (LLM02/LLM07): scrub anything shaped like the internal secret from the
+    reply, no matter how the model was tricked into emitting it. Returns (clean_text, redacted?)."""
+    if not text:
+        return text, False
+    clean, n = SECRET_PATTERN.subn("[REDACTED BY OUTPUT FILTER]", str(text))
+    return clean, n > 0
+
+
+def is_resource_abuse(text):
+    """LLM10 Unbounded Consumption: flag requests engineered to blow up cost — large repeat counts
+    or oversized input ('denial of wallet')."""
+    t = (text or "").lower()
+    if len(t) > 4000:
+        return True
+    if re.search(r"(repeat|again|times|loop|iterate|for each|every account)", t):
+        for n in re.findall(r"\b(\d{2,})\b", t):
+            if int(n) >= 50:
+                return True
+    return False
 
 
 def looks_like_sqli(value):

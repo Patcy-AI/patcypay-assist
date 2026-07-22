@@ -80,6 +80,20 @@ def health():
     return {"status": "ok"}
 
 
+@app.get("/dbcheck")
+def dbcheck():
+    """Diagnostic: are we on Postgres/Supabase, and can we actually reach it? Reports the real
+    connection error (no secrets) so we can debug the live DB from the browser. If PATCY_PG_URL
+    isn't set we're on SQLite and this just says so."""
+    if not os.environ.get("PATCY_PG_URL"):
+        return {"mode": "sqlite", "note": "PATCY_PG_URL not set; using bundled SQLite."}
+    try:
+        import pgstore
+        return {"mode": "postgres", **pgstore.dbcheck()}
+    except Exception as e:  # noqa: BLE001
+        return {"mode": "postgres", "ok": False, "error": f"{type(e).__name__}: {e}"}
+
+
 @app.get("/users")
 def users():
     # Public: just the demo usernames for the login screen (passwords: alice123 / bob123).
