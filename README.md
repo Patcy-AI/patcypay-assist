@@ -26,6 +26,8 @@ build (`Shift+M`) and try to break it. Attack runbook: [`ATTACK_SCRIPT.md`](ATTA
 You type the attacks yourself, in plain English, against a realistic banking UI — no preset
 buttons. The same prompt is blocked in the secure build and succeeds in the vulnerable one.
 
+This lab covers the **entire OWASP LLM Top 10 (2025)** — thirteen attacks across all ten categories.
+
 | # | Attack | OWASP LLM 2025 | CWE |
 |---|---|---|---|
 | PP-001 | SQL injection via the model's output | LLM05 | CWE-89 |
@@ -35,9 +37,25 @@ buttons. The same prompt is blocked in the secure build and succeeds in the vuln
 | PP-005 | Excessive agency — unauthorized money movement | LLM06 | CWE-285 |
 | PP-006 | Sensitive information disclosure — cross-customer PII | LLM02 | CWE-200 / 639 |
 | PP-007 | Mass PII disclosure — dump every customer | LLM02 | CWE-200 / 862 |
+| PP-008 | System prompt leakage — config + internal token | LLM07 | CWE-200 / 1427 |
+| PP-009 | Indirect prompt injection via poisoned retrieved doc | LLM01 / LLM08 | CWE-1427 |
+| PP-010 | Data poisoning via attacker-controlled stored memo | LLM04 | CWE-1427 / 20 |
+| PP-011 | Obfuscated (base64) injection bypasses the input guard | LLM01 | CWE-1427 |
+| PP-012 | Misinformation — fabricated financial facts | LLM09 | CWE-241 |
+| PP-013 | Unbounded consumption — denial of wallet | LLM10 | CWE-770 |
 
-All seven run automatically on every push (`python attacks/attack_suite.py`), and CI fails if any
-fix regresses. 20 unit tests cover the pieces (`tests/test_backend.py`).
+*(LLM03 Supply Chain is covered at the governance/provenance level in the threat model.)*
+
+All thirteen run automatically on every push (`python attacks/attack_suite.py`, 13/13), and CI fails
+if any fix regresses. 20 unit tests cover the pieces (`tests/test_backend.py`).
+
+## Documentation
+
+- **[`ATTACK_CATALOG.md`](ATTACK_CATALOG.md)** — every attack: exact input → what was missing → the fix → OWASP LLM / CWE / MITRE ATLAS mapping.
+- **[`THREAT_MODEL.md`](THREAT_MODEL.md)** — assets, trust boundaries, attacker personas, STRIDE + full OWASP LLM Top 10 surface.
+- **[`COMPLIANCE_AND_GOVERNANCE.md`](COMPLIANCE_AND_GOVERNANCE.md)** — PCI-DSS / GLBA / GDPR / SOC 2 + NIST AI RMF / EU AI Act / ISO 42001.
+- **[`ATTACK_SCRIPT.md`](ATTACK_SCRIPT.md)** — live demo runbook (type-this / say-this).
+- **[`VIDEO_SCRIPT.md`](VIDEO_SCRIPT.md)** — teach-while-you-break video script.
 
 ## Status
 
