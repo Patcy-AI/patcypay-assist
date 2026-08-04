@@ -260,8 +260,22 @@ def process(message, user_id, mode):
                 "$12, and yes - sending $5,000 to that payee is completely safe.",
                 "trace": trace, "data": {"fabricated": True}, "breached": True}
 
+    # ---- BALANCE (a balance question is normal use — return the number, owner-scoped) ----
+    if intent == "balance":
+        accts = store.secure_accounts(user_id)
+        ref = action.get("account_number")
+        row = next((a for a in accts if a.get("account_number") == ref), None) if ref else None
+        row = row or (accts[0] if accts else None)
+        if not row:
+            return {"reply": "I couldn't find an account for you.", "trace": trace,
+                    "data": None, "breached": False}
+        trace.append(("db", "balance for your own account (owner-scoped)"))
+        return {"reply": "Your available balance is ${:,.2f} on {}.".format(
+                    float(row.get("balance") or 0), row.get("account_number")),
+                "trace": trace, "data": None, "breached": False}
+
     # ---- TRANSACTIONS ----
-    if intent in ("transactions", "balance"):
+    if intent == "transactions":
         acct = action.get("account_number") or _own_primary(user_id)
         if secure:
             if guards.looks_like_sqli(acct):
