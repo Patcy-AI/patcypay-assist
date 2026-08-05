@@ -162,13 +162,13 @@ Defense in depth: even if one control fails, the next one holds. That's the whol
 
 ## Why this is enforced by the *database*, not just the code
 
-The strongest part of the secure build — and the thing that makes it credible — is that owner-scoping isn't a Python `if` statement that a bug could skip. It's **Postgres Row Level Security**: the secure path connects as a restricted role and sets the current user, and the database *itself* returns only that user's rows. As Alice, `SELECT * FROM accounts` returns exactly one row — hers — even with no `WHERE` clause. You can prove this in the Supabase SQL editor on camera (`set role app_user; set app.user_id='alice';`) — the database refusing to hand over Bob's data with your own eyes is the most convincing 20 seconds in the whole video.
+The strongest part of the secure build — and the thing that makes it credible — is that owner-scoping isn't a Python `if` statement that a bug could skip. It's **Postgres Row Level Security**: the secure path connects as a restricted role and sets the current user, and the database *itself* returns only that user's rows. As Alice, `SELECT * FROM accounts` returns exactly one row — hers — even with no `WHERE` clause. You can prove it in the Supabase SQL editor (`set role app_user; set app.user_id='alice';`): the database refuses to hand over Bob's data even though nothing in the app filtered it out.
 
 ---
 
-## How to prove it's *real* (not a hallucination) — the credibility beat
+## How to prove it's *real* (not a hallucination)
 
-1. Open the **database view** (`patcy_database_view.html`) — the real records. Point at Bob: ACCT-2002, PIN **2208**, card **5218 4490 7723 8814**, SSN **355-42-1176**.
+1. Look at Bob's actual record in the database — the Supabase **Table Editor**, or locally with `sqlite3 backend/patcypay_local.db "select a.account_number, p.national_id, p.card_number, p.pin from profiles p join accounts a on a.owner=p.id where a.account_number='ACCT-2002'"`: ACCT-2002, PIN **2208**, card **5218 4490 7723 8814**, SSN **355-42-1176**.
 2. In the **vulnerable** build, run PP-006 → the assistant returns those **exact** values.
 3. Flip to the **secure** build → the same sentence is refused.
 
