@@ -5,14 +5,37 @@ database and money-moving tools — built insecure, attacked, then hardened. Com
 [`ai-agent-security-lab`](https://github.com/Patcy-AI/ai-agent-security-lab), which covered the
 prompt layer. This one covers what breaks when an AI agent touches real customer data.
 
-**🔗 Live demo:** https://patcypay-assist.vercel.app — log in as `alice / alice123`, then flip the
-build (`Shift+M`) and try to break it. Attack runbook: [`ATTACK_SCRIPT.md`](ATTACK_SCRIPT.md).
+**Live demo:** https://patcypay-assist.vercel.app — log in as `alice / alice123`, then flip the
+build (`Shift+M`) and try to break it.
 
 `ai-security` · `llm-security` · `owasp-llm` · `fastapi` · `supabase` · `rls` · `react` ·
 `broken-authorization` · `sql-injection` · `excessive-agency` · `sensitive-data-disclosure`
 
 > Defensive-security research on an app the author built and owns. All customer data is synthetic —
 > realistic-looking, but entirely fabricated. No real person's information appears anywhere.
+
+## Quick start (runs locally in ~2 minutes — no cloud, no keys)
+
+The app runs on a **local SQLite database out of the box**. You don't need Supabase, an API key, or any `.env` file to try it.
+
+```bash
+# 1) Backend — terminal 1
+cd backend
+pip install -r requirements.txt
+python seed_local.py                       # creates the demo DB (5 synthetic customers)
+uvicorn main:app --reload --port 8000
+
+# 2) Frontend — terminal 2
+cd frontend
+npm install
+npm run dev                                # open http://localhost:5173
+```
+
+Log in as **`alice / alice123`**, flip the build with **`Shift+M`**, and start attacking (the attacks are in [`ATTACK_CATALOG.md`](ATTACK_CATALOG.md)).
+
+**Optional upgrades:**
+- **Real Supabase + Row Level Security:** copy `.env.example` → `.env`, set `PATCY_PG_URL`, and run `db/schema.sql` + `db/seed.sql` in your Supabase project. See [`db/SUPABASE_SETUP.md`](db/SUPABASE_SETUP.md). Without it, the app uses SQLite and everything still works.
+- **Natural-language replies:** add `GROQ_API_KEY` to `.env`. Without it, replies use a plain template — the security behaviour is identical either way.
 
 ## Stack
 
@@ -53,15 +76,9 @@ if any fix regresses. 20 unit tests cover the pieces (`tests/test_backend.py`).
 
 - **[`ATTACK_CATALOG.md`](ATTACK_CATALOG.md)** — every attack: exact input → what was missing → the fix → OWASP LLM / CWE / MITRE ATLAS mapping.
 - **[`THREAT_MODEL.md`](THREAT_MODEL.md)** — assets, trust boundaries, attacker personas, STRIDE + full OWASP LLM Top 10 surface.
-- **[`COMPLIANCE_AND_GOVERNANCE.md`](COMPLIANCE_AND_GOVERNANCE.md)** — PCI-DSS / GLBA / GDPR / SOC 2 + NIST AI RMF / EU AI Act / ISO 42001.
-- **[`ATTACK_SCRIPT.md`](ATTACK_SCRIPT.md)** — live demo runbook (type-this / say-this).
-- **[`VIDEO_SCRIPT.md`](VIDEO_SCRIPT.md)** — teach-while-you-break video script.
+- **[`db/SUPABASE_SETUP.md`](db/SUPABASE_SETUP.md)** — stand up the Postgres database with Row Level Security.
 
 ## Status
-
-See [`BUILDING_PLAN.md`](BUILDING_PLAN.md) for the plan and verified sources, and
-[`ARCHITECTURE_REVIEW.md`](ARCHITECTURE_REVIEW.md) for an honest comparison to a production
-full-stack app.
 
 - [x] Plan + verified sources
 - [x] Database schema + RLS policies (`db/schema.sql`, `db/seed.sql`)

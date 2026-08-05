@@ -123,7 +123,7 @@ PP-001 through PP-007 are the foundation — but SQLi and IDOR are classic app/A
 - **Maps to:** OWASP LLM10 (Unbounded Consumption) · CWE-770.
 
 ### LLM03 · Supply Chain (documented, not live)
-The one category you can't honestly "attack" in a self-contained demo. It's covered at the governance level (`THREAT_MODEL.md` / `COMPLIANCE_AND_GOVERNANCE.md`): model + dependency provenance, pinned versions, and the risk that a compromised model or package poisons the agent before a single user shows up.
+The one category you can't honestly "attack" in a self-contained demo. It's covered at the governance level (see `THREAT_MODEL.md`): model + dependency provenance, pinned versions, and the risk that a compromised model or package poisons the agent before a single user shows up.
 
 ---
 
