@@ -1,12 +1,12 @@
 # Wiring PatcyPay to real Supabase (Postgres + Row Level Security)
 
-Two stages. **Stage 1 (you, now):** stand up the database in Supabase and prove RLS works — this
-alone gives you a "secure database with RLS" demo for a video. **Stage 2 (next):** point the backend
-at Supabase so the live app uses it (I'll wire the code).
+Two stages. **Stage 1:** stand up the database in Supabase and prove RLS works — this alone gives
+you a "secure database with RLS" demo. **Stage 2:** point the backend at Supabase so the live app
+uses it.
 
 ---
 
-## Stage 1 — set up the database (you)
+## Stage 1 — set up the database
 
 1. **Create the project** — supabase.com → New project → name `patcypay-assist`, set a DB password
    (save it), pick a region, create. Wait for it to provision.
@@ -16,7 +16,7 @@ at Supabase so the live app uses it (I'll wire the code).
 
 That's it — your data is now live in Supabase with RLS enabled.
 
-## Prove RLS works (great video moment — do this in the SQL Editor)
+## Prove RLS works (run this in the SQL Editor)
 
 Paste and run this to *show* the database enforcing access control:
 
@@ -32,29 +32,29 @@ select id, pin, card_number from public.profiles where id='bob';  -- 0 rows: the
 reset role; reset app.user_id;
 ```
 
-The point to narrate: *"As admin I can see everyone. But the moment the app connects as a normal
-user, the database itself — not my code — refuses to hand over anyone else's data. That's Row Level
-Security."*
+The takeaway: as admin you can see everyone, but the moment the app connects as a normal user, the
+database itself — not the app code — refuses to hand over anyone else's data. That's Row Level
+Security.
 
 ## Get your connection details (for Stage 2 — keep these secret)
 
 Dashboard → **Project Settings → Database → Connection string** (URI). You'll also see the
 **anon** and **service_role** keys under Project Settings → API.
 
-⚠️ **Do NOT paste the `service_role` key or the DB password into this chat.** They're powerful
-secrets. In Stage 2 you'll put them into environment variables (locally in `.env`, and on Render) —
-they stay on your side. I only need to know the *shape* (that you have them), never the values.
+⚠️ Treat the `service_role` key and the DB password as secrets. Put them in environment variables
+(locally in `.env`, and in your host's env, e.g. Render) — never in git.
 
 ---
 
-## Stage 2 — point the backend at Supabase (next, I build)
+## Stage 2 — point the backend at Supabase
 
-I'll add a dual-mode data layer so:
-- If `PATCY_PG_URL` (your Supabase connection string) is set → the app uses **Postgres/Supabase**.
-- If not → it falls back to the bundled **SQLite** (so the live app never breaks mid-switch).
+The backend already supports a dual-mode data layer:
 
-The vulnerable path will use an RLS-bypassing connection + unsafe SQL (the bug); the secure path
-will `SET ROLE app_user` + set `app.user_id` so **RLS enforces owner-scoping at the database**. Same
-attacks, but now provably stopped by Postgres itself.
+- If `PATCY_PG_URL` (your Supabase connection string) is set, the app runs on **Postgres/Supabase**
+  and owner-scoping is enforced by Row Level Security.
+- If not, it falls back to the bundled **SQLite** demo DB.
 
-When your project is up and the SQL has run, tell me — and we'll do Stage 2.
+Set `PATCY_PG_URL` in your local `.env` (and in your host's env vars, e.g. Render) — never in git.
+The secure path connects as the restricted `app_user` role and sets `app.user_id`, so the database
+itself enforces access control; the vulnerable path uses an RLS-bypassing connection and unsafe SQL.
+Same attacks, now provably stopped by Postgres.

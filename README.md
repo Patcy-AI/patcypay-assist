@@ -39,7 +39,7 @@ Log in as **`alice / alice123`**, flip the build with **`Shift+M`**, and start a
 
 ## Stack
 
-- **Frontend:** React (Vite) + Tailwind — the browser never touches the DB or the LLM key.
+- **Frontend:** React (Vite) + hand-written CSS — the browser never touches the DB or the LLM key.
 - **Backend:** FastAPI (Python) — the trust boundary; holds the AI agent and all secrets.
 - **Database:** Supabase (Postgres) with **Row Level Security**.
 - **LLM:** Groq (free hosted).
@@ -78,18 +78,14 @@ if any fix regresses. 20 unit tests cover the pieces (`tests/test_backend.py`).
 - **[`THREAT_MODEL.md`](THREAT_MODEL.md)** — assets, trust boundaries, attacker personas, STRIDE + full OWASP LLM Top 10 surface.
 - **[`db/SUPABASE_SETUP.md`](db/SUPABASE_SETUP.md)** — stand up the Postgres database with Row Level Security.
 
-## Status
+## What's included
 
-- [x] Plan + verified sources
-- [x] Database schema + RLS policies (`db/schema.sql`, `db/seed.sql`)
-- [x] FastAPI backend (vulnerable + secure) — tested
-- [x] Real JWT auth (`backend/auth.py`) + rate limiting + tight CORS
-- [x] Transactional money transfer
-- [x] React frontend (login + vuln/secure toggle)
-- [x] Attack suite + auto-generated security report (`attacks/`, `reports/`)
-- [x] Unit tests (`tests/`) + GitHub Actions CI + `Dockerfile`
-- [x] Realistic banking UI + synthetic customer PII + type-your-own attacks
-- [x] Deploy live (Vercel frontend + Render backend) + push to GitHub
+A FastAPI backend with both a vulnerable and a secure build, real JWT auth, rate limiting, tight
+CORS, and transactional money transfer; a Postgres schema with RLS policies (`db/schema.sql`,
+`db/seed.sql`) plus a bundled SQLite fallback; a React frontend with login and a vulnerable/secure
+toggle over a realistic banking UI and synthetic customer PII; a reproducible attack suite and an
+auto-generated security report (`attacks/`, `reports/`); and unit tests, GitHub Actions CI, and a
+`Dockerfile`. Deployed live on Vercel (frontend) and Render (backend).
 
 ## Author
 

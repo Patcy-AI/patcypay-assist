@@ -1,6 +1,5 @@
 # PatcyPay Assist — Threat Model
-### Flagship 2 · fintech AI banking assistant
-*How a security engineer reasons about this system before writing a single exploit: what we're protecting, who's attacking, where the trust boundaries are, and what could go wrong at each one. Methodology: STRIDE over a data-flow model, plus an LLM-specific attack-surface pass (OWASP LLM Top 10 + MITRE ATLAS).*
+*How this system is reasoned about before writing a single exploit: what we're protecting, who's attacking, where the trust boundaries are, and what could go wrong at each one. Methodology: STRIDE over a data-flow model, plus an LLM-specific attack-surface pass (OWASP LLM Top 10 + MITRE ATLAS).*
 
 ---
 
@@ -60,7 +59,7 @@ All ten categories are exercised by the automated suite (13 attacks, 13/13). MIT
 
 The load-bearing controls remain **owner-scoping (RLS)** and **output masking** — but the agent now also runs **context sanitization** (untrusted retrieved/stored data), an **output filter** (secret canary), and **resource limits** (unbounded consumption). Defense in depth across input → retrieval → tools → output.
 
-## 6. Residual risk & assumptions (be honest — auditors respect this)
+## 6. Residual risk & assumptions
 - **Input guards are best-effort**, not guarantees; they're a first layer. The load-bearing controls are authorization (RLS) and output masking, which hold even if a guard is bypassed.
 - Demo uses synthetic data and a demo JWT secret; production would use Supabase Auth, per-user key rotation, an HSM/KMS for signing, and real fraud monitoring on transfers.
 - Large transfers should require step-up/human confirmation in production (noted in PP-005).

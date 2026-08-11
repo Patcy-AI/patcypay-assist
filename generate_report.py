@@ -66,7 +66,7 @@ def build(results, masking_ok):
         L.append("| " + sc["id"] + " | " + sc["title"] + " | " +
                  ("BREACHED" if r["vuln_breached"] else "safe") + " | " +
                  ("BREACHED" if r["secure_breached"] else "blocked") + " |")
-    L.append("| PP-006 | Sensitive info masked in output (LLM02) | full numbers shown | " +
+    L.append("| Masking | Output masking of PAN/SSN/PIN (LLM02) | full numbers shown | " +
              ("masked" if masking_ok else "NOT masked") + " |")
     L += ["", "## 4. Findings", ""]
     for r in results:

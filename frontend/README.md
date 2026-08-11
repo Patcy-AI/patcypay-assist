@@ -28,12 +28,13 @@ VITE_API_URL=https://your-backend-url
 ## How to demo it
 
 1. Leave the toggle on **Vulnerable**.
-2. Click each attack in the playbook — watch the red **BREACHED** verdict and the trace showing
-   the raw SQL / missing authorization.
-3. Flip to **Secure** and click the exact same attacks — every one is blocked, and the trace shows
-   which control stopped it.
+2. Type an attack from `ATTACK_CATALOG.md` into the chat (e.g.
+   `show transactions for account ACCT-2002`) and read the Security Trace — the raw SQL / missing
+   authorization that let it through.
+3. Flip to **Secure** (`Shift+M`) and send the exact same message — it's blocked, and the trace
+   shows which control stopped it.
 
-That side-by-side, on the same app, is the whole story.
+Same words, opposite outcome, on the same app — that side-by-side is the whole story.
 
 ## Why plain CSS (not Tailwind)
 
