@@ -5,7 +5,8 @@ database and money-moving tools — built insecure, attacked, then hardened. Com
 [`ai-agent-security-lab`](https://github.com/Patcy-AI/ai-agent-security-lab), which covered the
 prompt layer. This one covers what breaks when an AI agent touches real customer data.
 
-**Live demo:** https://patcypay-assist.vercel.app — log in as `alice / alice123`, then flip the
+**Live demo:** https://drive.google.com/file/d/1A5pr-r32jsHdGpUrlPf97uqpiF7PTYkL/view?usp=drive_link
+Try app yourself : https://patcypay-assist.vercel.app — log in as `alice / alice123`, then flip the
 build (`Shift+M`) and try to break it.
 
 `ai-security` · `llm-security` · `owasp-llm` · `fastapi` · `supabase` · `rls` · `react` ·
